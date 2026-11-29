@@ -1,9 +1,9 @@
-CC = gcc --specs=warpup
-AR = ar
+CC = ppc-morphos-gcc --specs=warpup
+AR = ppc-morphos-ar
 DEBUG = 0
 OSTYPE = $(shell uname -s)
 
-CFLAGS = -I.
+CFLAGS = -Wall -I.
 
 ifneq ($(DEBUG), 0)
 CFLAGS += -g -DDEBUG
@@ -27,7 +27,7 @@ OBJ = beginio.o createio.o createport.o argarray.o createtask.o \
 all: libamigawos.a
 
 libamigawos.a: $(OBJ)
-	$(AR) rcs $@ $?
+	$(AR) rcs $@ $^
 
 clean:
-	rm -f $(OBJ)
+	rm -f $(OBJ) libamigawos.a

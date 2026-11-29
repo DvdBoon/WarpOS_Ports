@@ -23,12 +23,12 @@ LONG TimeDelay(LONG unit,ULONG secs,ULONG microsecs)
       NewListPPC(&portio->port.mp_MsgList);
       portio->treq.tr_node.io_Message.mn_Node.ln_Type=NT_REPLYMSG;
       portio->treq.tr_node.io_Message.mn_ReplyPort=&portio->port;
-      //SetCache(CACHE_DCHACHEFLUSH, portio, sizeof(struct PortIO);
+      //SetCache(CACHE_DCACHEFLUSH, portio, sizeof(struct PortIO));  /* left off on purpose: this memory is uncached for the 68k */
       if (!(OpenDevice(TIMERNAME,unit,&portio->treq.tr_node,0))) {
         portio->treq.tr_node.io_Command=TR_ADDREQUEST;
         portio->treq.tr_time.tv_secs=secs;
         portio->treq.tr_time.tv_micro=microsecs;
-        //SetCache(CACHE_DCHACHEFLUSH, portio, sizeof(struct PortIO);
+        //SetCache(CACHE_DCACHEFLUSH, portio, sizeof(struct PortIO));  /* left off on purpose: this memory is uncached for the 68k */
 
         if (!DoIO(&portio->treq.tr_node))
           ret=0;

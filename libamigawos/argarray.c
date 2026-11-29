@@ -18,7 +18,7 @@ static struct DiskObject *dObj;
 UBYTE **ArgArrayInit(long argc, UBYTE **argv)
 {
   if (argc) {
-    if (argc>1)
+    if (argc>0)	/* argc==1: argv+1 points at the NULL terminator, a valid empty array */
 #ifdef NEW_ARGARRAY
       if ((argArray=AllocVec(argc*sizeof(char *),MEMF_ANY))) {
         UBYTE **p,**p1;

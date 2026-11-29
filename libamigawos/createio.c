@@ -16,7 +16,7 @@ struct IORequest *CreateExtIO (struct MsgPort *port, long iosize)
 	ioreq->io_Message.mn_Node.ln_Type = NT_REPLYMSG;
 	ioreq->io_Message.mn_ReplyPort    = port;
 	ioreq->io_Message.mn_Length       = iosize;
-	//SetCache(CACHE_DCACHEFLUSH, ioreq, iosize);
+	//SetCache(CACHE_DCACHEFLUSH, ioreq, iosize);  /* left off on purpose: this memory is uncached for the 68k */
     }
     return ioreq;
 }

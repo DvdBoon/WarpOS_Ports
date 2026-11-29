@@ -24,7 +24,7 @@ struct MsgPort *CreatePort (STRPTR name, LONG pri)
 	    port->mp_SigBit  = portsig;
 	    port->mp_SigTask = FindTask (NULL);
 	    NewListPPC (&port->mp_MsgList);
-	    //SetCache(CACHE_DCACHEFLUSH, port, sizeof (struct MsgPort));
+	    //SetCache(CACHE_DCACHEFLUSH, port, sizeof (struct MsgPort));  /* left off on purpose: this memory is uncached for the 68k */
 	    if (port->mp_Node.ln_Name)
 		AddPort(port);
 	}

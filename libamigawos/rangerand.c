@@ -7,7 +7,7 @@
 
 ULONG RangeSeed;
 
-ULONG RangeRand(ULONG maxValue)
+UWORD RangeRand(ULONG maxValue)
 { ULONG a=RangeSeed;
   UWORD i=maxValue-1;
   do

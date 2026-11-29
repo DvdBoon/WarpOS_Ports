@@ -11,6 +11,7 @@
 void BeginIO(struct IORequest *iorequest)
 {
 	struct PPCArgs pa;
+	pa.PP_Flags = 0;		/* must not be stack garbage: PPF_ASYNC is bit 0 (powerpc.h:102) */
 	pa.PP_Code = (ULONG*) iorequest->io_Device;
 	pa.PP_Offset = DEV_BEGINIO;
 	pa.PP_Stack = 0;
