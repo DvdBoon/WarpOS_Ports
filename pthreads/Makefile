@@ -1,9 +1,11 @@
-CC = gcc --specs=warpup
-AR = ar
+CC = ppc-morphos-gcc --specs=warpup
+AR = ppc-morphos-ar
 DEBUG = 0
 OSTYPE = $(shell uname -s)
 
-CFLAGS = -Wall -I.
+# -D_POSIX_THREADS was only added on an OSTYPE of MorphOS below, so a
+# cross build never got it.  WARPUP itself comes from the spec file.
+CFLAGS = -Wall -I. -D_POSIX_THREADS
 
 ifneq ($(DEBUG), 0)
 CFLAGS += -g -DDEBUG

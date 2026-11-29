@@ -77,6 +77,7 @@
 #define SetExcept SetExceptPPC
 #define NEWLIST NewListPPC
 #define DELAYTIME 1000000 // 1s delay before repolling number of running tasks
+#define EXIT_WAIT_TRIES 10 // give up waiting for stuck threads after this many
 #define STACK_DEFSIZE 0x10000
 #endif
 
@@ -544,7 +545,12 @@ int pthread_mutex_trylock(pthread_mutex_t *mutex)
 
 	ret = AttemptSemaphore(&mutex->semaphore);
 
-	return (ret == TRUE) ? 0 : EBUSY;
+	/* AttemptSemaphorePPC returns LONG (clib/powerpc_protos.h:132), not a
+	   canonical TRUE.  Comparing it with TRUE (1) made this report EBUSY
+	   while already holding the semaphore, leaving the lock held for
+	   ever.  Measured: pthread_mutex_trylock on a free mutex returned
+	   EBUSY on hardware.  Test the value, as gthr-morphos.c:410 does.  */
+	return (ret != 0) ? 0 : EBUSY;
 }
 
 int pthread_mutex_unlock(pthread_mutex_t *mutex)
@@ -807,7 +813,24 @@ static int _pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 		}
 	}
 
-	ULONG waittime = (wantedtime.tv_sec * 1000000) + wantedtime.tv_usec;
+	/* The deadline may already have passed, leaving tv_sec negative after
+	   timersub; converting that to ULONG would turn an expired timeout
+	   into a near-eternal wait.  And tv_sec * 1000000 overflows a signed
+	   32-bit long above about 2147 seconds, before the assignment can
+	   widen it.  Clamp both ends before multiplying.  */
+	ULONG waittime = 0;
+
+	if (abstime)
+	{
+		if (wantedtime.tv_sec < 0
+		    || (wantedtime.tv_sec == 0 && wantedtime.tv_usec <= 0))
+			waittime = 1;			/* expired: poll once, report ETIMEDOUT */
+		else if (wantedtime.tv_sec > 4000)
+			waittime = 0xFFFFFFFFUL;	/* beyond what WaitTime can express */
+		else
+			waittime = (ULONG)wantedtime.tv_sec * 1000000UL
+				 + (ULONG)wantedtime.tv_usec;
+	}
 
 	// prepare a waiter node
 	waiter.task = task;
@@ -828,7 +851,15 @@ static int _pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	// wait for the condition to be signalled or the timeout
 	mutex->incond++;
 	pthread_mutex_unlock(mutex);
-	sigs = WaitTime(sigs, waittime);
+	/* With no abstime this is pthread_cond_wait, which must block until
+	   signalled.  WaitTime's second argument is a microsecond count and
+	   its behaviour at 0 is undocumented, so use WaitPPC, the indefinite
+	   form (powerpc_protos.h:105).  The MorphOS build uses plain Wait()
+	   here for the same reason.  */
+	if (abstime)
+		sigs = WaitTime(sigs, waittime);
+	else
+		sigs = WaitPPC(sigs);
 	pthread_mutex_lock(mutex);
 	mutex->incond--;
 
@@ -1088,7 +1119,12 @@ int pthread_rwlock_tryrdlock(pthread_rwlock_t *lock)
 
 	ret = AttemptSemaphoreShared(&lock->semaphore);
 
-	return (ret == TRUE) ? 0 : EBUSY;
+	/* AttemptSemaphorePPC returns LONG (clib/powerpc_protos.h:132), not a
+	   canonical TRUE.  Comparing it with TRUE (1) made this report EBUSY
+	   while already holding the semaphore, leaving the lock held for
+	   ever.  Measured: pthread_mutex_trylock on a free mutex returned
+	   EBUSY on hardware.  Test the value, as gthr-morphos.c:410 does.  */
+	return (ret != 0) ? 0 : EBUSY;
 }
 
 int pthread_rwlock_trywrlock(pthread_rwlock_t *lock)
@@ -1106,7 +1142,12 @@ int pthread_rwlock_trywrlock(pthread_rwlock_t *lock)
 
 	ret = AttemptSemaphore(&lock->semaphore);
 
-	return (ret == TRUE) ? 0 : EBUSY;
+	/* AttemptSemaphorePPC returns LONG (clib/powerpc_protos.h:132), not a
+	   canonical TRUE.  Comparing it with TRUE (1) made this report EBUSY
+	   while already holding the semaphore, leaving the lock held for
+	   ever.  Measured: pthread_mutex_trylock on a free mutex returned
+	   EBUSY on hardware.  Test the value, as gthr-morphos.c:410 does.  */
+	return (ret != 0) ? 0 : EBUSY;
 }
 
 int pthread_rwlock_rdlock(pthread_rwlock_t *lock)
@@ -1523,9 +1564,9 @@ static void StarterFunc(ThreadInfo *inf)
 #endif
 	// set a jump point for pthread_exit
 
-#ifndef WARPUP
 	if (!setjmp(inf->jmp))
 	{
+#ifndef WARPUP
 		// custom stack requires special handling
 		if (inf->attr.stackaddr != NULL && inf->attr.stacksize > 0)
 		{
@@ -1543,17 +1584,17 @@ static void StarterFunc(ThreadInfo *inf)
 		{
 			inf->ret = inf->start(inf->arg);
 		}
-	}
 #else
-	if (inf->attr.stackaddr != NULL && inf->attr.stacksize > 0)
-	{
-		abort();			//not supported
-	}
-	else
-	{
-		inf->ret = inf->start(inf->arg);
-	}
+		if (inf->attr.stackaddr != NULL && inf->attr.stacksize > 0)
+		{
+			abort();			//not supported
+		}
+		else
+		{
+			inf->ret = inf->start(inf->arg);
+		}
 #endif
+	}
 
 #ifdef USE_ASYNC_CANCEL
 	// remove the exception handler
@@ -1872,15 +1913,10 @@ void pthread_exit(void *value_ptr)
 		if (handler->routine)
 			handler->routine(handler->arg);
 
-#ifndef WARPUP
+	/* POSIX: pthread_exit shall not return to its caller.  The WARPUP
+	   build used to fall off the end here, so a thread calling it just
+	   carried on.  StarterFunc now sets the jump point on both paths.  */
 	longjmp(inf->jmp, 1);
-//#else
-//	if(!inf->parent)
-//	{
-//	while (runningtasks)
-//	  WaitTime(0, DELAYTIME);		//DEBUGDEBUG Need time-out?
-//	}
-#endif
 }
 
 static void OnceCleanup(void *arg)
@@ -2101,8 +2137,13 @@ void _Exit_Func(void)
 #endif
 
 #ifdef WARPUP
-	while (runningtasks)
-	  WaitTime(0, DELAYTIME);		//DEBUGDEBUG Need time-out?
+	/* Bounded: a thread that never finishes must not hang exit for ever.
+	   DELAYTIME is 1s, so this gives up after EXIT_WAIT_TRIES seconds.  */
+	{
+		int tries = EXIT_WAIT_TRIES;
+		while (runningtasks && tries-- > 0)
+			WaitTime(0, DELAYTIME);
+	}
 
 	FreeSemaphorePPC(&thread_sem);
 	FreeSemaphorePPC(&tls_sem);
@@ -2111,8 +2152,29 @@ void _Exit_Func(void)
 
 
 #ifdef WARPUP
-  __asm__ (".section .init \n .long _Init_Func, 500 \n .section .text\n");
-  __asm__ (".section .fini \n .long _Exit_Func, 500 \n .section .text\n");
+/* These two entries register _Init_Func and _Exit_Func with the WarpOS
+   startup, which walks .init from __initlist and .fini from __exitlist in
+   8-byte {address, priority} steps (startupwos.c:256 and :142; the walk is
+   inlined into __start with `lwzu r10,8(r31)').
+
+   They used to be emitted with inline asm as `.long _Init_Func, 500'.  gas
+   refuses that under -mrelocatable -- "relocation cannot be done when
+   using -mrelocatable" -- for a hand-written absolute relocation in any
+   section, .data included.  Letting the compiler emit the pointer keeps the
+   same layout and lets it route the address through .fixup: the resulting
+   .init is 8 bytes of 00000000 000001f4 with one R_PPC_ADDR32 against
+   _Init_Func, byte-for-byte what the pre-relocatable build produced.
+
+   gas warns "setting incorrect section attributes for .init" because a
+   data object is going into a section it considers code.  That is expected
+   here; the section holds a table, not instructions.  */
+struct wos_initentry { void *fn; unsigned long pri; };
+
+static const struct wos_initentry _pthread_init_entry
+  __attribute__((section(".init"), used)) = { (void *)_Init_Func, 500 };
+
+static const struct wos_initentry _pthread_exit_entry
+  __attribute__((section(".fini"), used)) = { (void *)_Exit_Func, 500 };
 #else
 #ifdef __AROS__
 ADD2INIT(_Init_Func, 0);
