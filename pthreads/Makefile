@@ -25,7 +25,8 @@ endif
 OBJ = \
 	pthread.o \
 	sched.o \
-	semaphore.o
+	semaphore.o \
+	threads.o
 
 all: libpthread.a
 
