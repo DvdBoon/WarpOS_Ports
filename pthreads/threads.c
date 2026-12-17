@@ -249,6 +249,17 @@ thrd_join (thrd_t thr, int *res)
   return c11_rc (rc);
 }
 
+/* <time.h> declares nanosleep at :210, but inside #ifdef _POSIX_TIMERS,
+   which this port never defines -- so the call below went through an
+   implicit declaration: int return, two pointer arguments unchecked.
+   libglosswos.a does define the function, so it linked and the hardware
+   test passed; only the prototype was missing.  Declared here rather than
+   by defining _POSIX_TIMERS, which would expose the whole POSIX timer API
+   (timer_create, timer_settime and the rest) that this port does not
+   provide.  An identical redeclaration is valid C, so this stays correct
+   if _POSIX_TIMERS is ever defined.  */
+extern int nanosleep (const struct timespec *rqtp, struct timespec *rmtp);
+
 int
 thrd_sleep (const struct timespec *duration, struct timespec *remaining)
 {
