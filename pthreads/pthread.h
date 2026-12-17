@@ -423,11 +423,37 @@ int pthread_kill(pthread_t thread, int sig);
 #undef _POSIX_THREAD_PRIORITY_SCHEDULING
 #define _POSIX_THREAD_PRIORITY_SCHEDULING
 
+/*
+ * The cancellation-point macros below are OFF by default, because in this
+ * port they cannot work: sys/types.h:227 includes <pthread.h> on the WARPUP
+ * branch, so the chain unistd.h:2 (_UNISTD_H_ set) -> unistd.h:4 ->
+ * sys/unistd.h:12 -> sys/types.h:227 reaches this file BEFORE sys/unistd.h
+ * has declared anything.  The #ifdef _UNISTD_H_ guard therefore tests "unistd.h
+ * has started", never "finished", and a function-like macro then rewrites the
+ * declaration itself:
+ *
+ *     pthread.h:427: error: expected ')' before ',' token
+ *       #define close(...) (pthread_testcancel(), close(__VA_ARGS__))
+ *       note: in expansion of macro 'close'
+ *       sys/unistd.h:30:  int close (int __fildes);
+ *
+ * No include order fixes it: the #ifndef PTHREAD_H guard means this body runs
+ * only on that early pass, so a later #include <pthread.h> by the user never
+ * re-reaches these lines.  Switching the WARPUP branch to <sys/_pthreadtypes.h>
+ * is not an option either -- that header declares the generic newlib types
+ * (pthread_t as __uint32_t), not the ones defined above.
+ *
+ * pthread_testcancel() itself is unaffected and can be called directly.
+ * Define PTHREAD_CANCEL_POINT_MACROS to restore the old behaviour; any
+ * translation unit that also includes <unistd.h> will then fail to compile.
+ */
+#ifdef PTHREAD_CANCEL_POINT_MACROS
+
 #ifdef _UNISTD_H_
 #define close(...) (pthread_testcancel(), close(__VA_ARGS__))
 #define fsync(...) (pthread_testcancel(), fsync(__VA_ARGS__))
 #define read(...) (pthread_testcancel(), read(__VA_ARGS__))
-#ifdef __MORPHOS__
+#ifdef __WARPOS__
 #define select(...) (pthread_testcancel(), select(__VA_ARGS__))
 #endif
 #define sleep(...) (pthread_testcancel(), sleep(__VA_ARGS__))
@@ -466,6 +492,8 @@ int pthread_kill(pthread_t thread, int sig);
 #define sendmsg(...) (pthread_testcancel(), sendmsg(__VA_ARGS__))
 #define sendto(...) (pthread_testcancel(), sendto(__VA_ARGS__))
 #endif
+
+#endif /* PTHREAD_CANCEL_POINT_MACROS */
 
 #ifdef  __cplusplus
 }
