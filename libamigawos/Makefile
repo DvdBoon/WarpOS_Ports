@@ -1,5 +1,5 @@
-CC = ppc-morphos-gcc --specs=warpup
-AR = ppc-morphos-ar
+CC = ppc-warpos-gcc
+AR = ppc-warpos-ar
 DEBUG = 0
 OSTYPE = $(shell uname -s)
 
