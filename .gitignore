@@ -1,0 +1,25 @@
+# This repository had no .gitignore at all until 17 Dec 2026: every object and
+# archive showed as untracked, 30 entries across libamigawos/ and pthreads/
+# against 22 tracked files.
+*.o
+*.a
+
+# The backup copies a fix step leaves beside the file it rewrites.
+*.pre-*
+*.orig
+*.bak
+*.bak-*
+*~
+
+# NOTE on the two archives the *.a rule now hides.  BOTH are GCC/MorphOS builds
+# and NEITHER is current -- measured 17 Dec 2026:
+#
+#   pthreads/libpthread.a      47604 b, 4 members, GCC/MorphOS 4, GCC/WarpOS 0
+#     The INSTALLED one is /gg/ppc-warpos/newlib/lib/libpthread.a, 47472 b with
+#     GCC/MorphOS 0 and GCC/WarpOS 4, rebuilt by ppc-warpos-gcc on 17 Dec.
+#     This copy is the superseded one.  Do not install it.
+#
+#   libamigawos/libamigawos.a  20428 b, 11 members, GCC/MorphOS 10, WarpOS 0
+#     Nothing is installed under that name anywhere in /gg.
+#
+# They are ignored, not deleted; both are still on disk.
